@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="จัดการข้อมูลพนักงานสำหรับรายงาน OT">
+  <title>ข้อมูลพนักงาน | ระบบคำนวณ OT นครหลวง</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="style.css?v=18">
+  <script defer src="vendor/xlsx.js"></script>
+  <script defer src="employees.js?v=8"></script>
+</head>
+<body>
+  <div class="site-bar">
+    <div class="bar-inner">
+      <a class="wordmark" href="./" aria-label="นครหลวง หน้ารายงาน OT">
+        <img src="assets/company-logo.webp" width="38" height="38" alt="">
+        <span>นครหลวง</span>
+      </a>
+      <nav class="tabs" aria-label="เมนูหลัก">
+        <a href="./"><img src="assets/report.svg" alt="" width="20" height="20">รายงาน OT</a>
+        <a href="employees.html" aria-current="page"><img src="assets/employees.svg" alt="" width="20" height="20">ข้อมูลพนักงาน</a>
+      </nav>
+    </div>
+  </div>
+  <main class="shell employee-shell">
+    <header class="employee-header">
+      <h1>ข้อมูลพนักงาน</h1>
+      <p id="employee-count"></p>
+      <div class="employee-csv-actions">
+        <button id="download-employees" class="button" type="button">ดาวน์โหลด CSV</button>
+        <button id="upload-employees" class="button" type="button">นำเข้า CSV</button>
+        <button id="restore-employees" class="button" type="button">คืนค่ารายชื่อเริ่มต้น</button>
+        <input id="employee-csv" type="file" accept=".csv,text/csv" hidden>
+      </div>
+    </header>
+    <p id="save-status" class="save-status" role="status">บันทึกการแก้ไขบนเบราว์เซอร์นี้โดยอัตโนมัติ</p>
+    <div class="employee-list" role="region" aria-label="รายชื่อพนักงาน" tabindex="0">
+      <table class="employee-table">
+        <thead>
+          <tr>
+            <th scope="col">รหัสพนักงาน</th>
+            <th scope="col">ชื่อพนักงาน</th>
+            <th scope="col">ที่พัก</th>
+            <th scope="col">สถานที่ทำงาน</th>
+            <th scope="col"><span class="visually-hidden">จัดการ</span></th>
+          </tr>
+        </thead>
+        <tbody id="employees"></tbody>
+      </table>
+    </div>
+    <button class="button employee-add employee-list-add" type="button" data-add-employee>
+      <span class="add-icon" aria-hidden="true">+</span> เพิ่มพนักงาน
+    </button>
+    <template id="employee-row">
+      <tr>
+        <td class="employee-number">
+          <input type="text" inputmode="numeric" data-field="emp_number" autocomplete="off">
+          <span class="number-error"></span>
+        </td>
+        <td>
+          <input type="text" data-field="sur_name" placeholder="ระบุชื่อ" autocomplete="off">
+        </td>
+        <td>
+          <select data-field="is_live_at_work">
+            <option value="true">พักใน</option>
+            <option value="false">พักนอก</option>
+          </select>
+        </td>
+        <td>
+          <select data-field="is_work_in_office">
+            <option value="true">สำนักงาน</option>
+            <option value="false">โรงงาน</option>
+          </select>
+        </td>
+        <td>
+          <button class="button delete" type="button" data-delete title="ลบพนักงาน">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>
+            </svg>
+          </button>
+        </td>
+      </tr>
+    </template>
+  </main>
+</body>
+</html>
