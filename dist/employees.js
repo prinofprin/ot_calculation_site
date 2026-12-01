@@ -1,6 +1,30 @@
 'use strict';
 
-const employeeDefaults = [];
+const employeeDefaults = [
+  [1, 'เปิ้ล', false, true],
+  [2, 'เบิ้ม', true, false],
+  [3, 'วิเชียร์', true, false],
+  [4, 'สำลี', true, false],
+  [8, 'หวาน', false, false],
+  [9, 'นุ้ย', false, true],
+  [11, 'เก่ง', false, false],
+  [13, 'จอนห์', true, false],
+  [15, 'สมเกียรติ', false, true],
+  [17, 'เม', false, true],
+  [18, 'จ๊อด', true, false],
+  [35, 'จอนห์', false, false],
+  [39, 'เฟิรน์', false, true],
+  [40, 'ขวัญ', false, false],
+  [43, 'ทอง', false, false],
+  [44, 'น้อย', false, false],
+  [46, 'ตู่', false, false],
+  [47, 'วัน', false, false],
+  [50, 'เตี๊ย', false, false],
+  [51, 'พร ผู้ชาย', false, false],
+  [32, 'เกิ้ล', true, false],
+  [53, 'นี', false, false],
+  [54, 'ป้าสุ', false, false],
+];
 
 const employeeStorageKey = 'employee-log-report.employees.v2';
 const legacyEmployeeStorageKey = 'employee-log-report.employees.v1';
@@ -93,15 +117,6 @@ if (typeof document !== 'undefined' && document.getElementById('employees')) {
     is_work_in_office: 'สถานที่ทำงาน',
   };
   let employees = loadEmployees({getItem: key => window.localStorage.getItem(key)});
-  const baselineKey = employeeStorageKey + '.baseline';
-  let defaults = employees.slice();
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(baselineKey));
-    if (Array.isArray(saved) && saved.length) defaults = saved;
-    else if (defaults.length) window.localStorage.setItem(baselineKey, JSON.stringify(defaults));
-  } catch {
-    // The current roster remains available for this session.
-  }
   let importId = 0;
 
   function save(next, message) {
@@ -155,10 +170,7 @@ if (typeof document !== 'undefined' && document.getElementById('employees')) {
   employees.forEach(appendRow);
 
   get('restore-employees').addEventListener('click', () => {
-    if (!defaults.length) {
-      status.textContent = 'นำเข้า CSV รายชื่อพนักงานก่อน เพื่อใช้เป็นรายชื่อเริ่มต้นบนเบราว์เซอร์นี้';
-      return;
-    }
+    const defaults = loadEmployees(null);
     if (!window.confirm(`แทนที่รายชื่อปัจจุบันด้วยรายชื่อเริ่มต้น ${defaults.length} คนหรือไม่? การแก้ไขรายชื่อเดิมจะถูกลบ`)) return;
     ++importId;
     if (save(defaults, `คืนค่ารายชื่อเริ่มต้น ${defaults.length} คนแล้ว`)) {
@@ -195,14 +207,6 @@ if (typeof document !== 'undefined' && document.getElementById('employees')) {
     if (current !== importId) return;
     if (!window.confirm(`แทนที่รายชื่อพนักงาน ${employees.length} คนด้วยข้อมูล ${imported.length} คนจากไฟล์ CSV หรือไม่?`)) return;
     if (save(imported, `นำเข้าข้อมูลพนักงาน ${imported.length} คนแล้ว`)) {
-      if (imported.length) {
-        defaults = imported.slice();
-        try {
-          window.localStorage.setItem(baselineKey, JSON.stringify(defaults));
-        } catch {
-          status.textContent = 'นำเข้ารายชื่อแล้ว แต่บันทึกสำเนาสำหรับคืนค่าได้เฉพาะครั้งนี้';
-        }
-      }
       list.replaceChildren();
       employees.forEach(appendRow);
     }
