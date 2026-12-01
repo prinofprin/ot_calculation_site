@@ -194,7 +194,7 @@ if (typeof document !== 'undefined') {
   });
   function workerPdf(current, metadata, signal, progress, renderLimit) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker('ot-pdf-worker.js?v=8');
+      const worker = new Worker('ot-pdf-worker.js?v=13');
       let timer;
       function finish(error, pdf) {
         clearTimeout(timer);

@@ -63,13 +63,12 @@
     return d + ' ' + months[m - 1] + (year ? ' ' + (y + 543) : '');
   }
 
-  function hms(seconds, padHours = false) {
+  function hoursMinutes(seconds, padHours = false) {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
-    return String(h).padStart(padHours ? 2 : 1, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    return String(h).padStart(padHours ? 2 : 1, '0') + ':' + String(m).padStart(2, '0');
   }
-  const clock = s => hms(s, true);
+  const clock = s => hoursMinutes(s, true);
   const text = (value, options = {}) => ({text: String(value), ...options});
   const muted = (value, options = {}) => text(value, {fontSize: 9, color: colors.muted, ...options});
   const heading = value => text(value, {fontSize: 13, bold: true, margin: [0, 15, 0, 6]});
@@ -116,51 +115,46 @@
 
   function roundedOtHours(person) {
     const {normalOt, holidayOt} = person.totals;
-    const rounded = (seconds, days) => days.length && days.every(day => day.otPending)
-      ? null : Math.round(seconds / 3600);
-    return {
-      total: rounded(normalOt + holidayOt, person.days),
-      normal: rounded(normalOt, person.days.filter(day => !day.holiday)),
-      holiday: rounded(holidayOt, person.days.filter(day => day.holiday))
-    };
+    return person.days.length && person.days.every(day => day.otPending)
+      ? null : Math.round((normalOt + holidayOt) / 3600);
   }
 
-  function otMetrics(hours, lateDays) {
+  function otMetrics(hours, totals) {
     return metricBand([
-      ['OT รวม (ชม.)', hours.total ?? 'รอตรวจสอบ'], ['OT วันทำงาน (ชม.)', hours.normal ?? 'รอตรวจสอบ'],
-      ['OT วันหยุด (ชม.)', hours.holiday ?? 'รอตรวจสอบ'], ['สาย (วัน)', lateDays]
+      ['OT รวม', hours ?? 'รอตรวจสอบ'], ['สาย', totals.lateDays],
+      ['ขาด', totals.absentDays], ['ขาดครึ่งวัน', totals.halfDays]
     ]);
   }
 
   function summary(report, employees) {
     const {period, totals, holidays} = report;
-    const totalHours = {total: 0, normal: 0, holiday: 0};
-    const rows = [[th('รหัสพนักงาน'), th('ชื่อ'), th('OT รวม (ชม.)', 'right'), th('สาย (วัน)', 'right')]];
+    let totalHours = 0;
+    const rows = [[th('รหัสพนักงาน'), th('ชื่อ'), th('OT รวม (ชม.)', 'right'), th('สาย (วัน)', 'right'), th('ขาดงาน (วัน)', 'right'), th('ขาดครึ่งวัน (ครั้ง)', 'right')]];
     for (const person of employees) {
       const {lateDays} = person.totals;
       const hours = roundedOtHours(person);
-      totalHours.total += hours.total ?? 0;
-      totalHours.normal += hours.normal ?? 0;
-      totalHours.holiday += hours.holiday ?? 0;
+      totalHours += hours ?? 0;
       const workDays = person.days.filter(day => !day.holiday || report.countHolidayLate);
       const pendingLate = workDays.length && workDays.every(day => day.late == null);
       rows.push([
         text(wrapInput(person.id, 13)), text(wrapInput(person.name || 'ไม่ระบุชื่อ', 28)),
-        text(hours.total ?? 'รอตรวจสอบ', {alignment: 'right'}),
-        text(pendingLate ? 'รอตรวจสอบ' : lateDays, {alignment: 'right'})
+        text(hours ?? 'รอตรวจสอบ', {alignment: 'right'}),
+        text(pendingLate ? 'รอตรวจสอบ' : lateDays, {alignment: 'right'}),
+        text(person.totals.absentDays, {alignment: 'right'}), text(person.totals.halfDays, {alignment: 'right'})
       ]);
     }
     const totalCell = (label, alignment) => text(label, {bold: true, fillColor: colors.pale, alignment});
     rows.push([
       {...totalCell('รวม', 'left'), colSpan: 2}, {},
-      totalCell(totalHours.total, 'right'), totalCell(totals.lateDays, 'right')
+      totalCell(totalHours, 'right'), totalCell(totals.lateDays, 'right'),
+      totalCell(totals.absentDays, 'right'), totalCell(totals.halfDays, 'right')
     ]);
     return [
-      text('สรุป OT และการมาสาย', {fontSize: 27, bold: true}),
+      text('สรุป OT และการเข้างาน', {fontSize: 27, bold: true}),
       text(dateLabel(period.start, true) + ' ถึง ' + dateLabel(period.end, true), {
         fontSize: 14, color: colors.muted, margin: [0, 2, 0, 12]
       }),
-      otMetrics(totalHours, totals.lateDays),
+      otMetrics(totalHours, totals),
       {
         columns: [
           {width: 12, canvas: [
@@ -175,7 +169,7 @@
         columnGap: 7, margin: [0, 12, 0, 0]
       },
       heading('สรุปรายพนักงาน'),
-      table([78, '*', 124, 74], rows, grid, {headerRows: 1, dontBreakRows: true})
+      table([63, '*', 72, 54, 68, 80], rows, grid, {headerRows: 1, dontBreakRows: true})
     ];
   }
 
@@ -185,24 +179,25 @@
     if (day.holiday) {
       return [
         interval(pair.start, pair.end),
-        'หักพัก ' + hms(pair.lunch) + ' = ' + hms(pair.ot)
+        'หักพัก ' + hoursMinutes(pair.lunch) + ' = ' + hoursMinutes(pair.ot)
       ].join('\n');
     }
     if (!person.known || day.otPending) return interval(pair.start, pair.end) + '  รอตรวจสอบ';
     if (pair.ot > 0) {
       const cutoff = 17 * 3600 + 30 * 60;
-      return interval(Math.max(pair.start, cutoff), pair.end) + ' = ' + hms(pair.ot);
+      return interval(Math.max(pair.start, cutoff), pair.end) + ' = ' + hoursMinutes(pair.ot);
     }
     if (!person.office && pair.end > 17 * 3600 + 30 * 60) return 'ไม่มีสแกนเข้าใหม่ตั้งแต่ 17:30';
     return 'ไม่มีช่วง OT ที่เข้าเกณฑ์';
   }
 
   function dayRows(person, day, countHolidayLate) {
-    let lateText = day.late ? 'สาย' : 'ทันเวลา';
+    let lateText = day.late ? 'สาย' : '';
     if (day.late == null) lateText = day.holiday && !countHolidayLate ? 'ยกเว้นวันหยุด' : 'รอตรวจสอบ';
     const notes = day.notes.map(note => muted(wrapInput(note), {fontSize: 8, color: colors.warn, margin: [0, 2, 0, 0]}));
     const formulas = day.pairs.map(pair => text(pairCalculation(pair, person, day), {fontSize: 8.4}));
     if (formulas.length === 0) formulas.push(muted('ไม่มีคู่สแกนที่ใช้คำนวณได้', {fontSize: 8.4}));
+    if (day.halfReason) formulas.push(muted(day.halfReason, {color: colors.warn}));
     if (notes.length) formulas.push(...notes);
     // Bound individual row heights even when a scanner exports many repeats for a single day.
     const rawLines = [];
@@ -215,15 +210,16 @@
       const dayLabel = [text(dateLabel(day.date), {bold: true})];
       if (day.holiday) dayLabel.push(muted('วันหยุด', {fontSize: 8, color: colors.holiday}));
       if (!first) dayLabel.push(muted('(ต่อ)', {fontSize: 8}));
-      const attendance = [text(lateText, {
-        fontSize: 8.6, color: day.late || (day.review && day.late == null) ? colors.warn : colors.muted, bold: day.late === true
-      })];
+      const attendance = lateText ? [text(lateText, {
+        fontSize: 8.6, color: day.late || (day.review && day.late == null) ? colors.warn : colors.muted
+      })] : [];
       if (day.late != null && day.first != null) attendance.push(muted(clock(day.first), {fontSize: 8.2}));
       rows.push([
         {stack: dayLabel}, {stack: rawLines.slice(offset, offset + 5)},
         {stack: formulas.slice(offset, offset + 5)},
-        first ? text(day.otPending ? 'รอตรวจสอบ' : hms(day.ot), {fontSize: 9.4, bold: true, alignment: 'right'}) : '',
-        first ? {stack: attendance} : ''
+        first ? text(day.otPending ? 'รอตรวจสอบ' : hoursMinutes(day.ot), {fontSize: 9.4, bold: true, alignment: 'right'}) : '',
+        first ? {stack: attendance} : '',
+        first && day.halfReason ? text('ขาด ครึ่งวัน', {fontSize: 8.6, color: colors.warn}) : ''
       ]);
     }
     return rows;
@@ -237,12 +233,17 @@
       muted('รหัสพนักงาน ' + id + '   ·   ' + (person.known
         ? (person.inside ? 'พักใน' : 'พักนอก') + '   ·   ' + (person.office ? 'สำนักงาน' : 'โรงงาน') + '   ·   สายตั้งแต่ ' + clock(person.threshold)
         : 'ไม่พบรหัสนี้ในข้อมูลพนักงาน'), {margin: [0, 0, 0, 12]}),
-      {...otMetrics(roundedOtHours(person), person.totals.lateDays), margin: [0, 0, 0, 12]}
+      {...otMetrics(roundedOtHours(person), person.totals), margin: [0, 0, 0, 12]}
     ];
     const dateColumn = {...th('วันที่'), text: ['วันที่', {text: '\nรหัส ' + id, fontSize: 8, bold: false}]};
-    const body = [[dateColumn, th('เวลาสแกนดิบ'), th('ช่วงที่นับ / วิธีคำนวณ'), th('OT รายวัน', 'right'), th('การมาสาย')]];
-    for (const day of person.days) body.push(...dayRows(person, day, report.countHolidayLate));
-    parts.push(table([48, 94, '*', 57, 64], body, dense, {headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true}));
+    const body = [[dateColumn, th('เวลาสแกนดิบ'), th('ช่วงที่นับ / วิธีคำนวณ'), th('OT รายวัน', 'right'), th('การมาสาย'), th('ขาด')]];
+    const scans = new Map(person.days.map(day => [day.date, day]));
+    for (const date of [...scans.keys(), ...person.absentDates].sort()) {
+      const day = scans.get(date);
+      if (day) body.push(...dayRows(person, day, report.countHolidayLate));
+      else body.push([text(dateLabel(date), {bold: true}), '—', muted('ไม่มีสแกนในวันทำงาน'), '', '', text('ขาด', {fontSize: 8.6, color: colors.warn})]);
+    }
+    parts.push(table([45, 70, '*', 53, 52, 49], body, dense, {headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true}));
     return parts;
   }
 

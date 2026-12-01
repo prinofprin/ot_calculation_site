@@ -42,6 +42,18 @@ function pairOtScans(sorted, notes) {
     }
     paths = next;
   }
+  // Recover a dangling final tap only when ordinary pairing found no solution.
+  if (!paths[0].length && groups.length >= 3 && groups.length % 2 === 1) {
+    const checkout = groups[groups.length - 2].start;
+    const lastTap = groups[groups.length - 1].end;
+    const minute = time => Math.floor(time / 60);
+    if (minute(lastTap) - minute(checkout) <= 2) {
+      const clock = time => [Math.floor(time / 3600), minute(time) % 60]
+        .map(part => String(part).padStart(2, '0')).join(':');
+      notes.push(`สแกนออกซ้ำท้ายวัน ${clock(lastTap)} ใช้เวลาออกครั้งแรก ${clock(checkout)}`);
+      return groups.slice(0, -1).map(group => group.start);
+    }
+  }
   if (paths[0].length !== 1) {
     notes.push(paths[0].length ? 'จับคู่สแกนได้หลายแบบ รอตรวจสอบเวลาเข้า–ออก' : 'สแกนเข้า–ออกไม่ครบคู่ รอตรวจสอบเวลาของวันนี้');
     return null;
@@ -66,7 +78,9 @@ function pairOtScans(sorted, notes) {
 function otDayResult(employee, date, raw, holiday, countHolidayLate) {
   const notes = [];
   raw.sort((a, b) => a - b);
-  const times = pairOtScans(raw, notes);
+  // Keep distinct taps for pairing, then discard seconds for all report arithmetic.
+  const minuteStart = value => value - value % 60;
+  const times = pairOtScans(raw, notes)?.map(minuteStart);
   const first = times ? times[0] : null;
   const late = first !== null && employee.known && (!holiday || countHolidayLate) ? first >= employee.threshold : null;
   const otPending = !times || (!employee.known && !holiday);
@@ -93,11 +107,11 @@ function otDayResult(employee, date, raw, holiday, countHolidayLate) {
       ot += credited;
     }
   }
-  return {date, holiday, raw, pairs, first, late, ot, otPending, notes, review: !times || !employee.known};
+  return {date, holiday, raw: raw.map(minuteStart), pairs, first, late, ot, otPending, notes, review: !times || !employee.known};
 }
 
 function calculateOtReport({logs, employees, holidays, period, countHolidayLate = false}) {
-  const totals = () => ({normalOt: 0, holidayOt: 0, lateDays: 0, reviewDays: 0});
+  const totals = () => ({normalOt: 0, holidayOt: 0, lateDays: 0, reviewDays: 0, absentDays: 0, halfDays: 0});
   const groups = new Map();
   function addEmployee(id, name, config) {
     const employee = {id, name, known: Boolean(config), inside: config?.is_live_at_work ?? null,
@@ -127,6 +141,13 @@ function calculateOtReport({logs, employees, holidays, period, countHolidayLate 
   if (!matched) throw new Error('ไม่พบรายการลงเวลาในรอบที่เลือก');
 
   const result = {period, holidays: [...selectedHolidays].sort(), countHolidayLate, employees: [], totals: totals()};
+  const workDates = [];
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Bangkok'}).format(new Date());
+  for (const cursor = new Date(period.start + 'T00:00:00Z'); ; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+    const date = cursor.toISOString().slice(0, 10);
+    if (date > period.end || date > today) break;
+    if (!selectedHolidays.has(date)) workDates.push(date);
+  }
   for (const {employee, byDate} of groups.values()) {
     for (const date of [...byDate.keys()].sort()) {
       const day = otDayResult(employee, date, byDate.get(date), selectedHolidays.has(date), countHolidayLate);
@@ -134,6 +155,19 @@ function calculateOtReport({logs, employees, holidays, period, countHolidayLate 
       employee.totals[day.holiday ? 'holidayOt' : 'normalOt'] += day.ot;
       if (day.late) employee.totals.lateDays++;
       if (day.review) employee.totals.reviewDays++;
+    }
+    employee.absentDates = byDate.size ? workDates.filter(date => !byDate.has(date)) : [];
+    employee.totals.absentDays = employee.absentDates.length;
+    for (const day of employee.days) {
+      if (day.holiday) continue;
+      const firstScan = day.raw[0];
+      const lastScan = day.raw[day.raw.length - 1];
+      if (firstScan < 12 * 3600 && lastScan <= 13 * 3600) {
+        day.halfReason = 'มีสแกนก่อน 12:00 และไม่มีสแกนหลัง 13:00';
+      } else if (firstScan > 12 * 3600) {
+        day.halfReason = 'สแกนครั้งแรกหลัง 12:00';
+      }
+      if (day.halfReason) employee.totals.halfDays++;
     }
     result.employees.push(employee);
     for (const key of Object.keys(result.totals)) result.totals[key] += employee.totals[key];

@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts('ot-pdf.js?v=8');
+importScripts('ot-pdf.js?v=13');
 
 self.onmessage = async ({data}) => {
   try {

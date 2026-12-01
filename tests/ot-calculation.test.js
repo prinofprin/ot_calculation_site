@@ -101,7 +101,7 @@ test('a quick interior factory checkout/re-entry with surrounding pairs is retai
   const d = report(scans('2', '2026-10-17', '08:00', '17:30', '17:30:05', '19:30:05')).employees[1].days[0];
   assert.equal(d.ot, 7200);
   assert.equal(d.otPending, false);
-  assert.equal(d.pairs[1].start, 17.5 * 3600 + 5);
+  assert.equal(d.pairs[1].start, 17.5 * 3600);
   assert.match(d.notes.join(' '), /เข้าใหม่/);
 });
 
@@ -143,4 +143,42 @@ test('wall times validate dates, distinguish noon/midnight and avoid timezone sh
   for (const value of ['2/30/2026 8:00 AM', '10/16/2026 13:30 PM', '10/17/2026 09:60', '2026-10-17']) {
     assert.throws(() => parseOtTimestamp(value), /พบวันหรือเวลา/);
   }
+});
+
+test('holiday truncates each scan before subtracting times and lunch', () => {
+  const date = '2026-10-19';
+  const day = report(scans('1', date, '09:00:59', '12:00:01', '14:00:59', '21:00:01'), [date]).employees[0].days[0];
+  assert.equal(day.ot, 10 * 3600);
+  assert.ok(day.raw.every(time => time % 60 === 0));
+});
+
+test('absence uses working dates and minute-level scan evidence independently of OT pairing', () => {
+  const logs = [
+    ...scans('1', '2026-10-16', '08:41', '13:00:59'),
+    ...scans('1', '2026-10-17', '14:00'),
+    ...scans('1', '2026-10-18', '10:00'),
+    ...scans('1', '2026-10-19', '08:41', '13:01'),
+    ...scans('1', '2026-10-20', '12:00'),
+  ];
+  const r = report(logs, ['2026-10-18'], {period: {start: '2026-10-16', end: '2026-10-21'}});
+  const p = r.employees[0];
+  assert.deepEqual(p.absentDates, ['2026-10-21']);
+  assert.equal(p.totals.absentDays, 1);
+  assert.equal(p.totals.halfDays, 2);
+  assert.equal(p.totals.lateDays, 2);
+  assert.equal(p.days[1].otPending, true);
+  assert.equal(p.days[1].halfReason, 'สแกนครั้งแรกหลัง 12:00');
+  assert.equal(p.totals.normalOt, 0);
+});
+
+test('recover a duplicate final checkout within two displayed minutes only for unresolved pairs', () => {
+  const day = (...times) => report(scans('1', '2026-10-26', ...times)).employees[0].days[0];
+  const fixed = day('08:23', '17:42:02', '17:44:59');
+  assert.equal(fixed.review, false);
+  assert.equal(fixed.late, false);
+  assert.equal(fixed.ot, 12 * 60);
+  assert.equal(fixed.raw.length, 3);
+  assert.match(fixed.notes.join(' '), /17:44.*17:42/);
+  assert.equal(day('08:23', '17:42', '17:45').otPending, true);
+  assert.equal(day('08:23', '17:42', '17:44', '20:00').pairs.length, 2);
 });
