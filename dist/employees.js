@@ -93,6 +93,15 @@ if (typeof document !== 'undefined' && document.getElementById('employees')) {
     is_work_in_office: 'สถานที่ทำงาน',
   };
   let employees = loadEmployees({getItem: key => window.localStorage.getItem(key)});
+  const baselineKey = employeeStorageKey + '.baseline';
+  let defaults = employees.slice();
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(baselineKey));
+    if (Array.isArray(saved) && saved.length) defaults = saved;
+    else if (defaults.length) window.localStorage.setItem(baselineKey, JSON.stringify(defaults));
+  } catch {
+    // The current roster remains available for this session.
+  }
   let importId = 0;
 
   function save(next, message) {
@@ -146,7 +155,10 @@ if (typeof document !== 'undefined' && document.getElementById('employees')) {
   employees.forEach(appendRow);
 
   get('restore-employees').addEventListener('click', () => {
-    const defaults = loadEmployees(null);
+    if (!defaults.length) {
+      status.textContent = 'นำเข้า CSV รายชื่อพนักงานก่อน เพื่อใช้เป็นรายชื่อเริ่มต้นบนเบราว์เซอร์นี้';
+      return;
+    }
     if (!window.confirm(`แทนที่รายชื่อปัจจุบันด้วยรายชื่อเริ่มต้น ${defaults.length} คนหรือไม่? การแก้ไขรายชื่อเดิมจะถูกลบ`)) return;
     ++importId;
     if (save(defaults, `คืนค่ารายชื่อเริ่มต้น ${defaults.length} คนแล้ว`)) {
@@ -183,6 +195,14 @@ if (typeof document !== 'undefined' && document.getElementById('employees')) {
     if (current !== importId) return;
     if (!window.confirm(`แทนที่รายชื่อพนักงาน ${employees.length} คนด้วยข้อมูล ${imported.length} คนจากไฟล์ CSV หรือไม่?`)) return;
     if (save(imported, `นำเข้าข้อมูลพนักงาน ${imported.length} คนแล้ว`)) {
+      if (imported.length) {
+        defaults = imported.slice();
+        try {
+          window.localStorage.setItem(baselineKey, JSON.stringify(defaults));
+        } catch {
+          status.textContent = 'นำเข้ารายชื่อแล้ว แต่บันทึกสำเนาสำหรับคืนค่าได้เฉพาะครั้งนี้';
+        }
+      }
       list.replaceChildren();
       employees.forEach(appendRow);
     }
